@@ -1,0 +1,85 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-background: 248 247 242; /* #F8F7F2 */
+    --color-surface: 255 255 255; /* #FFFFFF */
+    --color-surface-secondary: 240 239 234; /* #F0EFEA */
+    --color-text: 41 40 36; /* #292824 */
+    --color-text-muted: 119 115 109; /* #77736D */
+    --color-border: 233 230 223; /* #E9E6DF */
+    --color-accent: 121 101 168; /* #7965A8 */
+    --color-accent-foreground: 255 255 255;
+
+    --color-destructive: 185 68 62;
+    --color-destructive-foreground: 255 255 255;
+    --color-success: 47 125 89;
+    --color-success-foreground: 255 255 255;
+    --color-warning: 168 112 36;
+    --color-warning-foreground: 255 255 255;
+  }
+
+  .dark {
+    --color-background: 25 25 24; /* #191918 */
+    --color-surface: 36 36 34; /* #242422 */
+    --color-surface-secondary: 45 44 41; /* #2D2C29 */
+    --color-text: 241 239 233; /* #F1EFE9 */
+    --color-text-muted: 167 164 155; /* #A7A49B */
+    --color-border: 57 56 52; /* #393834 */
+    --color-accent: 182 163 227; /* #B6A3E3 */
+    --color-accent-foreground: 25 25 24;
+
+    --color-destructive: 217 107 101;
+    --color-destructive-foreground: 25 25 24;
+    --color-success: 97 175 137;
+    --color-success-foreground: 25 25 24;
+    --color-warning: 214 158 84;
+    --color-warning-foreground: 25 25 24;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-background text-foreground text-body overflow-x-hidden;
+  }
+}
+
+/* Subtle, calm scrollbars */
+@layer utilities {
+  .scrollbar-calm {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--color-border)) transparent;
+  }
+
+  .scrollbar-calm::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-calm::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .scrollbar-calm::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--color-border));
+    border-radius: 9999px;
+  }
+}
+
