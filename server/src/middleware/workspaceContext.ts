@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import type mongoose from "mongoose";
 import type { OwnershipStatus } from "../models/helpers.js";
 import { UserModel } from "../models/User.js";
+import { ensureDatabaseConnected } from "../services/database.js";
 import { HttpError } from "./errorHandler.js";
 
 export interface ActorContext {
@@ -51,6 +52,15 @@ export async function attachWorkspaceActor(
   next: NextFunction
 ): Promise<void> {
   try {
+    const dbStatus = await ensureDatabaseConnected();
+    if (!dbStatus.connected) {
+      throw new HttpError(
+        503,
+        dbStatus.error ||
+          "MongoDB Atlas is not connected. Verify your public IP is whitelisted in Atlas Network Access."
+      );
+    }
+
     const requestedActorId = req.header("x-actor-id")?.trim();
     const workspaceId =
       req.header("x-workspace-id")?.trim() ||

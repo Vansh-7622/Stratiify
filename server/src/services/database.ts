@@ -26,12 +26,26 @@ const READY_STATE_MAP: Record<number, DatabaseReadyStateLabel> = {
 
 let lastConnectionError: string | null = null;
 let listenersAttached = false;
+let inFlightConnect: Promise<{ connected: boolean; error: string | null }> | null =
+  null;
+let lastAttemptAt = 0;
+let reconnectTimer: ReturnType<typeof setInterval> | null = null;
 
 function sanitizeErrorMessage(err: unknown): string {
   const raw =
     err instanceof Error ? err.message : "Unknown database connection error.";
   // Scrub any embedded connection URI credentials if present
-  return raw.replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, "mongodb$1://<redacted>@");
+  const scrubbed = raw.replace(
+    /mongodb(\+srv)?:\/\/[^@\s]+@/gi,
+    "mongodb$1://<redacted>@"
+  );
+  if (
+    scrubbed.includes("SSL alert number 80") ||
+    scrubbed.includes("tlsv1 alert internal error")
+  ) {
+    return "MongoDB Atlas rejected the TLS connection (SSL alert 80). Verify your current public IPv4 is added in MongoDB Atlas Network Access.";
+  }
+  return scrubbed;
 }
 
 function validateMongoUri(uri: string): string | null {
@@ -81,58 +95,113 @@ const ATLAS_CONNECT_OPTIONS = {
 export async function connectToDatabase(
   uriOverride?: string
 ): Promise<{ connected: boolean; error: string | null }> {
-  const uri = uriOverride?.trim() ?? env.mongodbUri;
-  const validationError = validateMongoUri(uri);
-  if (validationError) {
-    lastConnectionError = validationError;
-    console.error(`[database] Configuration error: ${validationError}`);
-    return { connected: false, error: validationError };
-  }
-
-  attachConnectionListeners();
-
   if (mongoose.connection.readyState === 1) {
     lastConnectionError = null;
     return { connected: true, error: null };
   }
 
-  try {
-    await mongoose.connect(uri, ATLAS_CONNECT_OPTIONS);
-    lastConnectionError = null;
-    return { connected: true, error: null };
-  } catch (err) {
-    const message = sanitizeErrorMessage(err);
-    const isLoopbackSrvFailure =
-      uri.startsWith("mongodb+srv://") &&
-      message.includes("querySrv ECONNREFUSED") &&
-      dns
-        .getServers()
-        .every((srv) => srv === "127.0.0.1" || srv === "::1");
+  if (inFlightConnect && !uriOverride) {
+    return inFlightConnect;
+  }
 
-    if (isLoopbackSrvFailure) {
-      console.warn(
-        "[database] Local loopback DNS refused SRV lookup; retrying with 1.1.1.1 / 8.8.8.8..."
-      );
-      dns.setServers(["1.1.1.1", "8.8.8.8"]);
-      try {
-        await mongoose.connect(uri, ATLAS_CONNECT_OPTIONS);
-        lastConnectionError = null;
-        return { connected: true, error: null };
-      } catch (retryErr) {
-        const retryMsg = sanitizeErrorMessage(retryErr);
-        lastConnectionError = retryMsg;
-        console.error(`[database] Failed to connect to MongoDB: ${retryMsg}`);
-        return { connected: false, error: retryMsg };
-      }
+  const run = async (): Promise<{ connected: boolean; error: string | null }> => {
+    const uri = uriOverride?.trim() ?? env.mongodbUri;
+    const validationError = validateMongoUri(uri);
+    if (validationError) {
+      lastConnectionError = validationError;
+      console.error(`[database] Configuration error: ${validationError}`);
+      return { connected: false, error: validationError };
     }
 
-    lastConnectionError = message;
-    console.error(`[database] Failed to connect to MongoDB: ${message}`);
-    return { connected: false, error: message };
+    attachConnectionListeners();
+
+    try {
+      await mongoose.connect(uri, ATLAS_CONNECT_OPTIONS);
+      lastConnectionError = null;
+      return { connected: true, error: null };
+    } catch (err) {
+      const message = sanitizeErrorMessage(err);
+      const isLoopbackSrvFailure =
+        uri.startsWith("mongodb+srv://") &&
+        message.includes("querySrv ECONNREFUSED") &&
+        dns
+          .getServers()
+          .every((srv) => srv === "127.0.0.1" || srv === "::1");
+
+      if (isLoopbackSrvFailure) {
+        console.warn(
+          "[database] Local loopback DNS refused SRV lookup; retrying with 1.1.1.1 / 8.8.8.8..."
+        );
+        dns.setServers(["1.1.1.1", "8.8.8.8"]);
+        try {
+          await mongoose.connect(uri, ATLAS_CONNECT_OPTIONS);
+          lastConnectionError = null;
+          return { connected: true, error: null };
+        } catch (retryErr) {
+          const retryMsg = sanitizeErrorMessage(retryErr);
+          lastConnectionError = retryMsg;
+          console.error(`[database] Failed to connect to MongoDB: ${retryMsg}`);
+          return { connected: false, error: retryMsg };
+        }
+      }
+
+      lastConnectionError = message;
+      console.error(`[database] Failed to connect to MongoDB: ${message}`);
+      return { connected: false, error: message };
+    } finally {
+      lastAttemptAt = Date.now();
+    }
+  };
+
+  if (uriOverride) {
+    return run();
   }
+
+  inFlightConnect = run().finally(() => {
+    inFlightConnect = null;
+  });
+  return inFlightConnect;
+}
+
+export async function ensureDatabaseConnected(): Promise<{
+  connected: boolean;
+  error: string | null;
+}> {
+  if (mongoose.connection.readyState === 1) {
+    return { connected: true, error: null };
+  }
+  if (inFlightConnect) {
+    return inFlightConnect;
+  }
+  if (Date.now() - lastAttemptAt < 5000) {
+    return {
+      connected: false,
+      error:
+        lastConnectionError ||
+        "MongoDB Atlas is not connected. Verify your public IP is whitelisted in Atlas Network Access.",
+    };
+  }
+  return connectToDatabase();
+}
+
+export function startDatabaseReconnectLoop(intervalMs = 30000): void {
+  if (reconnectTimer) return;
+  reconnectTimer = setInterval(() => {
+    if (mongoose.connection.readyState !== 1 && !inFlightConnect) {
+      void connectToDatabase();
+    }
+  }, intervalMs);
+  reconnectTimer.unref();
+}
+
+export function stopDatabaseReconnectLoop(): void {
+  if (!reconnectTimer) return;
+  clearInterval(reconnectTimer);
+  reconnectTimer = null;
 }
 
 export async function disconnectFromDatabase(): Promise<void> {
+  stopDatabaseReconnectLoop();
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }

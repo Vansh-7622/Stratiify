@@ -28,6 +28,7 @@ export function MilestoneFormModal({
   const [targetDate, setTargetDate] = React.useState("2026-12-22");
   const [owner, setOwner] = React.useState("Kavya Patel");
   const [errors, setErrors] = React.useState<{ title?: string; targetDate?: string }>({});
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   React.useEffect(() => {
@@ -36,6 +37,7 @@ export function MilestoneFormModal({
     setTargetDate("2026-12-22");
     setOwner("Kavya Patel");
     setErrors({});
+    setSubmitError(null);
   }, [open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,9 +53,14 @@ export function MilestoneFormModal({
     if (Object.keys(nextErrors).length > 0) return;
 
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       await onCreate({ projectId, title, targetDate, owner });
       onOpenChange(false);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Unable to add milestone."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -70,6 +77,14 @@ export function MilestoneFormModal({
         </ModalHeader>
 
         <form onSubmit={(e) => void handleSubmit(e)} noValidate className="mt-5 space-y-4">
+          {submitError && (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-supporting text-destructive"
+            >
+              {submitError}
+            </div>
+          )}
           <Input
             label="Milestone Title"
             placeholder="e.g., Security & Compliance Sign-off"

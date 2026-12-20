@@ -67,11 +67,13 @@ export function ReleaseFormModal({
   const [milestoneIds, setMilestoneIds] = React.useState<string[]>([]);
   const [releaseNotes, setReleaseNotes] = React.useState("");
   const [errors, setErrors] = React.useState<ReleaseFormErrors>({});
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) return;
     setErrors({});
+    setSubmitError(null);
     if (release) {
       setVersion(release.version);
       setName(release.name);
@@ -122,6 +124,7 @@ export function ReleaseFormModal({
     if (Object.keys(nextErrors).length > 0) return;
 
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       const payload = {
         version,
@@ -140,6 +143,10 @@ export function ReleaseFormModal({
         await onCreate(payload);
       }
       onOpenChange(false);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Unable to save release."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -163,6 +170,14 @@ export function ReleaseFormModal({
           noValidate
           className="mt-4 space-y-4"
         >
+          {submitError && (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-supporting text-destructive"
+            >
+              {submitError}
+            </div>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Input
               label="Version"

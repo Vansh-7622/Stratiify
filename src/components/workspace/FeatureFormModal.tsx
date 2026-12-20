@@ -76,11 +76,13 @@ export function FeatureFormModal({
   const [iceEase, setIceEase] = React.useState(6);
 
   const [errors, setErrors] = React.useState<{ title?: string; projectId?: string }>({});
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) return;
     setErrors({});
+    setSubmitError(null);
     if (feature) {
       setTitle(feature.title);
       setDescription(feature.description);
@@ -137,6 +139,7 @@ export function FeatureFormModal({
     if (Object.keys(nextErrors).length > 0) return;
 
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       const payload = {
         title,
@@ -163,6 +166,10 @@ export function FeatureFormModal({
         await onCreate(payload);
       }
       onOpenChange(false);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Unable to save feature."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -184,6 +191,14 @@ export function FeatureFormModal({
           noValidate
           className="mt-4 space-y-4"
         >
+          {submitError && (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-supporting text-destructive"
+            >
+              {submitError}
+            </div>
+          )}
           <Input
             label="Feature Title"
             placeholder="e.g., Role-Based Approval Gates"

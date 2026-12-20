@@ -4,6 +4,7 @@ import { env } from "./config/env.js";
 import {
   connectToDatabase,
   disconnectFromDatabase,
+  startDatabaseReconnectLoop,
 } from "./services/database.js";
 
 let httpServer: Server | null = null;
@@ -48,8 +49,9 @@ async function shutdown(signal: string): Promise<void> {
 async function bootstrap(): Promise<void> {
   const app = createApp();
 
-  // Attempt initial MongoDB connection; server stays up so /api/health reports status
+  // Attempt initial MongoDB connection; keep retrying in background if temporarily unavailable
   await connectToDatabase();
+  startDatabaseReconnectLoop();
 
   httpServer = app.listen(env.port, () => {
     console.log(

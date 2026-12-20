@@ -44,7 +44,7 @@ export function createApp() {
       },
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "x-workspace-id", "x-user-id"],
+      allowedHeaders: ["Content-Type", "x-workspace-id", "x-user-id", "x-actor-id"],
     })
   );
 

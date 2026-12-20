@@ -84,11 +84,13 @@ export function RoadmapItemModal({
   const [targetDate, setTargetDate] = React.useState("2027-01-15");
   const [dependsOnIds, setDependsOnIds] = React.useState<string[]>([]);
   const [errors, setErrors] = React.useState<RoadmapFormErrors>({});
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) return;
     setErrors({});
+    setSubmitError(null);
     if (item) {
       setTitle(item.title);
       setDescription(item.description);
@@ -146,6 +148,7 @@ export function RoadmapItemModal({
     if (Object.keys(nextErrors).length > 0) return;
 
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       const payload = {
         title,
@@ -165,6 +168,10 @@ export function RoadmapItemModal({
         await onCreate(payload);
       }
       onOpenChange(false);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Unable to save roadmap item."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -188,6 +195,14 @@ export function RoadmapItemModal({
           noValidate
           className="mt-4 space-y-4"
         >
+          {submitError && (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-supporting text-destructive"
+            >
+              {submitError}
+            </div>
+          )}
           <Input
             label="Title"
             placeholder="e.g., Launch Enterprise SCIM Provisioning"
